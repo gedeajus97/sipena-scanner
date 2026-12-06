@@ -1,0 +1,138 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scanner QR SIPENA</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: #eef2f7;
+      color: #172033;
+      text-align: center;
+    }
+    .card {
+      max-width: 480px;
+      margin: 20px auto;
+      padding: 22px;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 4px 18px #0001;
+    }
+    h2 { margin-top: 0; color: #123b70; }
+    #reader {
+      width: 100%;
+      margin: 18px auto;
+    }
+    #pesan {
+      padding: 12px;
+      border-radius: 9px;
+      background: #eef2f7;
+      margin-top: 14px;
+      font-size: 14px;
+    }
+    button {
+      padding: 12px 20px;
+      border: 0;
+      border-radius: 9px;
+      background: #1456a0;
+      color: white;
+      font-size: 15px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>SIPENA</h2>
+    <p>Scanner QR Code Presensi Siswa</p>
+
+    <div id="reader"></div>
+    <div id="pesan">Menyiapkan kamera...</div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const endpoint = params.get('endpoint');
+    const ticket = new URLSearchParams(location.hash.slice(1)).get('ticket');
+
+    let scanner;
+    let sedangMemproses = false;
+
+    function tampilkan(teks) {
+      document.getElementById('pesan').textContent = teks;
+    }
+
+    async function mulaiScan() {
+      if (!endpoint || !ticket) {
+        tampilkan('Akses scanner belum lengkap. Silakan buka scanner dari aplikasi SIPENA.');
+        return;
+      }
+
+      try {
+        scanner = new Html5Qrcode('reader');
+
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 230, height: 230 } },
+          async function(qr) {
+            if (sedangMemproses) return;
+            sedangMemproses = true;
+
+            try {
+              await scanner.stop();
+              tampilkan('QR terbaca. Mengirim presensi...');
+
+              window.open('about:blank', 'sipenaResult');
+
+              const form = document.createElement('form');
+              form.method = 'POST';
+              form.action = endpoint;
+              form.target = 'sipenaResult';
+
+              const data = {
+                mode: 'scan',
+                ticket: ticket,
+                qr: qr
+              };
+
+              Object.keys(data).forEach(key => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = key;
+                input.value = data[key];
+                form.appendChild(input);
+              });
+
+              document.body.appendChild(form);
+              form.submit();
+              form.remove();
+
+              tampilkan('Permintaan presensi dikirim. Periksa tab hasil SIPENA.');
+              setTimeout(() => {
+                sedangMemproses = false;
+                mulaiScan();
+              }, 2500);
+
+            } catch (err) {
+              tampilkan('Gagal memproses QR: ' + err.message);
+              sedangMemproses = false;
+            }
+          }
+        );
+
+        tampilkan('Kamera aktif. Arahkan QR siswa ke kamera.');
+      } catch (err) {
+        tampilkan('Kamera tidak dapat dibuka: ' + err);
+      }
+    }
+
+    mulaiScan();
+  </script>
+</body>
+</html>
